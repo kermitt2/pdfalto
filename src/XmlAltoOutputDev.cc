@@ -15,6 +15,7 @@
 #include <stack>
 #include <map>
 #include <algorithm>    // std::min_element, std::max_element
+#include <unordered_set>
 
 #define _USE_MATH_DEFINES
 
@@ -1982,6 +1983,9 @@ TextPage::TextPage(GBool verboseA, Catalog *catalog, xmlNodePtr node,
     } else {
         readingOrder = 0;
     }
+    curMCID = -1;
+    subStreamDepth = 0;
+    structRanksBuilt = false;
     chars = new GList();
     words = new GList(256);
 
@@ -2066,6 +2070,9 @@ bool TextPage::getLineNumber() {
 void TextPage::startPage(int pageNum, GfxState *state, GBool cut) {
     clear();
     words = new GList(256);
+    curMCID = -1;
+    mcidStack.clear();
+    subStreamDepth = 0;
     char tmp[20];
     cutter = cut;
     num = pageNum;
@@ -2435,6 +2442,7 @@ void TextPage::beginWord(GfxState *state, double x0, double y0) {
     // Increment the absolute object index
     idx++;
     curWord = new TextRawWord(state, x0, y0, curFont, curFontSize, getIdWORD(), getIdx());
+    curWord->mcid = curMCID;
 }
 
 void TextPage::beginWord(GfxState *state, double x0, double y0, TextFontInfo *font, double fontSize) {
@@ -2444,6 +2452,7 @@ void TextPage::beginWord(GfxState *state, double x0, double y0, TextFontInfo *fo
     }
     idx++;
     curWord = new TextRawWord(state, x0, y0, font, fontSize, getIdWORD(), getIdx());
+    curWord->mcid = curMCID;
 }
 
 // Single source of truth for combining-mark classification.
@@ -6803,6 +6812,10 @@ void TextPage::dump(GBool noLineNumbers, GBool fullFontName, const vector<bool> 
     }
     setLineNumber(hasLineNumber);
 
+    if (parameters->getStructOrder()) {
+        orderBlocksByStructure();
+    }
+
     xmlNodePtr node = NULL;
     xmlNodePtr nodeline = NULL;
     xmlNodePtr nodeblocks = NULL;
@@ -7688,6 +7701,214 @@ bool TextPage::detectReadingOrderIssue(vector<TextParagraph*> originalBlocks) {
         return true;
     else
         return false;
+}
+
+//------------------------------------------------------------------------
+// Tagged PDF structure order (-structOrder)
+//------------------------------------------------------------------------
+
+void TextPage::beginStructureItem(int mcid) {
+    mcidStack.push_back(curMCID);
+    // Inside a Form XObject an MCID belongs to the form's own StructParents entry, which
+    // is not resolved: its content counts as unknown rather than colliding with the page
+    // MCID of the same number. Content of a form drawn inside a page-level marked-content
+    // sequence (no MCID of its own) keeps that sequence's MCID, as the spec says.
+    curMCID = (subStreamDepth > 0) ? -1 : mcid;
+}
+
+void TextPage::endStructureItem() {
+    if (!mcidStack.empty()) {
+        curMCID = mcidStack.back();
+        mcidStack.pop_back();
+    } else {
+        curMCID = -1;
+    }
+}
+
+void TextPage::beginSubStream() {
+    subStreamDepth++;
+}
+
+void TextPage::endSubStream() {
+    if (subStreamDepth > 0)
+        subStreamDepth--;
+}
+
+namespace {
+
+// Structure trees can be large, cyclic or truncated; both limits are far above what
+// well-formed documents use.
+const int kStructMaxDepth = 256;
+
+struct StructRankWalker {
+    std::unordered_map<long long, int> *ranks;
+    std::unordered_set<int> visited;   // object numbers of indirect elements already walked
+    int next = 0;
+
+    static long long key(int pageObjNum, int mcid) {
+        return ((long long) pageObjNum << 32) | (unsigned int) mcid;
+    }
+
+    void addMCID(int pageObjNum, int mcid) {
+        if (pageObjNum < 0 || mcid < 0)
+            return;
+        // first occurrence wins: an MCID listed twice keeps its earliest position
+        ranks->emplace(key(pageObjNum, mcid), next);
+        next++;
+    }
+
+    // The /Pg entry of a dict as a page object number, or the inherited one.
+    static int pageOf(Object *dict, int inherited) {
+        Object pg;
+        int num = inherited;
+        if (dict->dictLookupNF("Pg", &pg)->isRef())
+            num = pg.getRefNum();
+        pg.free();
+        return num;
+    }
+
+    // A /K entry or /K array element: kidNF is the unresolved value (to read an integer
+    // MCID or the object number of an indirect element), kid the resolved one. Objects
+    // are resolved through their container (arrayGet / dictLookup), which carries the xref.
+    void walkKid(Object *kidNF, Object *kid, int pageObjNum, int depth) {
+        if (depth > kStructMaxDepth)
+            return;
+        if (kidNF->isInt()) {
+            addMCID(pageObjNum, kidNF->getInt());
+            return;
+        }
+        if (kidNF->isRef() && !visited.insert(kidNF->getRefNum()).second)
+            return;
+        if (kid->isArray()) {
+            walkArray(kid, pageObjNum, depth + 1);
+        } else if (kid->isDict()) {
+            walkDict(kid, pageObjNum, depth + 1);
+        }
+    }
+
+    void walkArray(Object *arr, int pageObjNum, int depth) {
+        for (int i = 0; i < arr->arrayGetLength(); i++) {
+            Object elemNF, elem;
+            arr->arrayGetNF(i, &elemNF);
+            arr->arrayGet(i, &elem);
+            walkKid(&elemNF, &elem, pageObjNum, depth);
+            elem.free();
+            elemNF.free();
+        }
+    }
+
+    void walkDict(Object *dict, int pageObjNum, int depth) {
+        Object type;
+        dict->dictLookup("Type", &type);
+        if (type.isName("OBJR")) {
+            // annotation or XObject reference: no page content of its own here
+        } else if (type.isName("MCR")) {
+            // marked-content reference; content inside a Form XObject (/Stm) is not resolved
+            Object stm, mcid;
+            if (!dict->dictLookupNF("Stm", &stm)->isRef()
+                    && dict->dictLookup("MCID", &mcid)->isInt()) {
+                addMCID(pageOf(dict, pageObjNum), mcid.getInt());
+            }
+            stm.free();
+            mcid.free();
+        } else {
+            // structure element (or the StructTreeRoot): recurse into its kids
+            Object kNF, k;
+            if (!dict->dictLookupNF("K", &kNF)->isNull()) {
+                dict->dictLookup("K", &k);
+                walkKid(&kNF, &k, pageOf(dict, pageObjNum), depth);
+                k.free();
+            }
+            kNF.free();
+        }
+        type.free();
+    }
+};
+
+} // namespace
+
+void TextPage::buildStructRanks() {
+    structRanksBuilt = true;
+    structRanks.clear();
+    if (myCat == NULL)
+        return;
+    Object *root = myCat->getStructTreeRoot();
+    if (root == NULL || !root->isDict())
+        return;
+    StructRankWalker walker;
+    walker.ranks = &structRanks;
+    walker.walkDict(root, -1, 0);
+}
+
+void TextPage::orderBlocksByStructure() {
+    if (!structRanksBuilt)
+        buildStructRanks();
+    if (structRanks.empty() || blocks == NULL || blocks->getLength() < 2)
+        return;
+
+    Ref *pageRef = myCat->getPageRef(num);
+    if (pageRef == NULL)
+        return;
+    const long long pageKey = (long long) pageRef->num << 32;
+
+    // Rank of each block: the median rank of its words, which is robust to the odd word
+    // (e.g. a running head) merged into a block of body text. A block is tagged when at
+    // least half of its words have a rank.
+    const int nBlocks = blocks->getLength();
+    std::vector<int> blockRank(nBlocks, -1);
+    long totalWords = 0, rankedWords = 0;
+    std::vector<int> ranks;
+    for (int b = 0; b < nBlocks; b++) {
+        TextParagraph *par = (TextParagraph *) blocks->get(b);
+        ranks.clear();
+        long blockWords = 0;
+        for (int l = 0; l < par->lines->getLength(); l++) {
+            TextLine *line = (TextLine *) par->lines->get(l);
+            for (int w = 0; w < line->words->getLength(); w++) {
+                IWord *word = (IWord *) line->words->get(w);
+                blockWords++;
+                if (word->mcid < 0)
+                    continue;
+                std::unordered_map<long long, int>::const_iterator it =
+                        structRanks.find(pageKey | (unsigned int) word->mcid);
+                if (it != structRanks.end())
+                    ranks.push_back(it->second);
+            }
+        }
+        totalWords += blockWords;
+        rankedWords += ranks.size();
+        if (blockWords > 0 && (long) ranks.size() * 2 >= blockWords) {
+            std::nth_element(ranks.begin(), ranks.begin() + ranks.size() / 2, ranks.end());
+            blockRank[b] = ranks[ranks.size() / 2];
+        }
+    }
+
+    // Too little tagged text on this page (untagged producer path, content mostly in Form
+    // XObjects, ...): keep the content stream order.
+    if (totalWords == 0 || rankedWords * 2 < totalWords)
+        return;
+
+    // Stable-sort the tagged blocks by rank and put them back into the slots tagged blocks
+    // occupied; untagged blocks (artifacts such as running heads, page numbers, stamps)
+    // keep their place in the content stream order.
+    std::vector<int> slots;
+    std::vector<TextParagraph *> tagged;
+    for (int b = 0; b < nBlocks; b++) {
+        if (blockRank[b] >= 0) {
+            slots.push_back(b);
+            tagged.push_back((TextParagraph *) blocks->get(b));
+        }
+    }
+    if (tagged.size() < 2)
+        return;
+    std::vector<int> order(tagged.size());
+    for (size_t i = 0; i < order.size(); i++)
+        order[i] = (int) i;
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        return blockRank[slots[a]] < blockRank[slots[b]];
+    });
+    for (size_t i = 0; i < order.size(); i++)
+        blocks->put(slots[i], tagged[order[i]]);
 }
 
 
@@ -9781,6 +10002,22 @@ void XmlAltoOutputDev::startPage(int pageNum, GfxState *state) {
     if (parameters->getCutAllPages() == 0) {
         text->startPage(pageNum, state, gTrue);
     }
+}
+
+void XmlAltoOutputDev::beginStructureItem(const char *tag, int mcid, Dict *dict) {
+    text->beginStructureItem(mcid);
+}
+
+void XmlAltoOutputDev::endStructureItem() {
+    text->endStructureItem();
+}
+
+void XmlAltoOutputDev::startStream(Ref streamRef, GfxState *state) {
+    text->beginSubStream();
+}
+
+void XmlAltoOutputDev::endStream(Ref streamRef) {
+    text->endSubStream();
 }
 
 // Map StrokeAdjustMode (from GlobalParams) to SplashStrokeAdjustMode

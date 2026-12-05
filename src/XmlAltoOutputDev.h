@@ -562,6 +562,11 @@ public:
     //   only when a space character follows, so an unassigned value would make
     //   <SP> emission depend on heap contents (see #248).
 
+    /** Marked-content identifier (MCID) of the page content the word was drawn in, -1 when
+     *  outside any MCID-bearing marked content (untagged PDF, artifact, Form XObject content).
+     *  Used by -structOrder to order blocks along the structure tree of tagged PDFs. */
+    int mcid = -1;
+
     /** <code>true</code> if the current <code>TextRawWord</code> is <b>bold</b>, <code>false</code> else */
     GBool  bold;
     /** <code>true</code> if the current <code>TextRawWord</code> is <b>italic</b>, <code>false</code> else */
@@ -1147,6 +1152,17 @@ public:
     void blocksInReadingOrderVariant(vector<TextParagraph*> originalBlocks);
 
     /**
+     * -structOrder: reorder the page's blocks by the position of their marked content in
+     * the document structure tree (tagged PDFs). Untagged blocks keep their slot, and the
+     * page is left in content stream order when too little of its text is tagged.
+     */
+    void orderBlocksByStructure();
+
+    /** Build structRanks, once per document: the rank of every (page, MCID) pair in a
+     *  depth-first, document-order walk of the structure tree. */
+    void buildStructRanks();
+
+    /**
      * PL: try to detect a major reading order problem in a page
      */
     bool detectReadingOrderIssue(vector<TextParagraph*> originalBlocks);
@@ -1286,6 +1302,15 @@ public:
     void endActualText(GfxState *state, SplashFont* splashFont);
 
     void beginActualText(GfxState *state, Unicode *u, int uLen);
+
+    /** Tagged PDF marked content (BDC with an MCID) opened / closed in the content stream. */
+    void beginStructureItem(int mcid);
+    void endStructureItem();
+
+    /** A sub-stream (Form XObject, annotation appearance, pattern) starts / ends. MCIDs met
+     *  inside it refer to the stream's own StructParents entry, not to the page's. */
+    void beginSubStream();
+    void endSubStream();
 
     vector<ImageInline*> listeImageInline;
 
@@ -1443,6 +1468,16 @@ private:
 
     /** PL: To modify the blocks in reading order */
     GBool readingOrder;
+
+    /** -structOrder state. curMCID is the MCID of the innermost open marked-content
+     *  sequence of the page content (-1 if none), mcidStack the enclosing ones, and
+     *  subStreamDepth the Form XObject nesting level. structRanks maps
+     *  (page object number << 32 | MCID) to its rank in the structure tree. */
+    int curMCID;
+    std::vector<int> mcidStack;
+    int subStreamDepth;
+    bool structRanksBuilt;
+    std::unordered_map<long long, int> structRanks;
 
     /** To know if the verbose option is selected */
     GBool verbose;
@@ -1966,6 +2001,13 @@ private:
     void beginActualText(GfxState *state, Unicode *u, int uLen);
 
     void endActualText(GfxState *state);
+
+    // Tagged PDF: marked content with an MCID, and sub-streams (Form XObjects), forwarded
+    // to the TextPage for -structOrder.
+    void beginStructureItem(const char *tag, int mcid, Dict *dict);
+    void endStructureItem();
+    void startStream(Ref streamRef, GfxState *state);
+    void endStream(Ref streamRef);
 
     void setupScreenParams(double hDPI, double vDPI);
 

@@ -71,6 +71,7 @@ static GBool noImageInline = gFalse;
 
 static GBool annots = gFalse;
 static GBool readingOrder = gFalse;
+static GBool structOrder = gFalse;
 static GBool discardClippedText = gFalse;
 static GBool charReadingOrderAttr = gFalse;
 static GBool ocr = gFalse;
@@ -116,6 +117,8 @@ static ArgDesc argDesc[] = {
                 "do not output line numbers added in manuscript-style textual documents"},
         {"-readingOrder",  argFlag,   &readingOrder,    0,
                 "blocks follow the reading order"},
+        {"-structOrder",   argFlag,   &structOrder,     0,
+                "on tagged PDFs, blocks follow the logical order of the document structure tree"},
         {"-discardClippedText", argFlag, &discardClippedText, 0,
                 "drop characters whose glyph lies entirely outside the current clip path (hidden text inside clipped Form XObjects, e.g. manuscript text carried by embedded figure PDFs)"},
         {"-noText",        argFlag,   &noText,          0,
@@ -369,6 +372,13 @@ int main(int argc, char *argv[]) {
         cmd->append("-readingOrder ");
     } else {
         parameters->setReadingOrder(gFalse);
+    }
+
+    if (structOrder) {
+        parameters->setStructOrder(gTrue);
+        cmd->append("-structOrder ");
+    } else {
+        parameters->setStructOrder(gFalse);
     }
 
     if (discardClippedText) {

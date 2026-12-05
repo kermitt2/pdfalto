@@ -16,6 +16,7 @@ Parameters::Parameters() {
   vectorPathLimit = 0;
   vectorBoxes = gFalse;
   discardClippedText = gFalse;
+  structOrder = gFalse;
 }
 
 Parameters::~Parameters() {}
@@ -72,6 +73,12 @@ void Parameters::setFullFontName(GBool fullFontsNames) {
 void Parameters::setReadingOrder(GBool readingOrders) {
   lockGlobalParams;
   readingOrder = readingOrders;
+  unlockGlobalParams;
+}
+
+void Parameters::setStructOrder(GBool structOrderA) {
+  lockGlobalParams;
+  structOrder = structOrderA;
   unlockGlobalParams;
 }
 
