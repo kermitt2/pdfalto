@@ -49,6 +49,7 @@ Usage: pdfalto [options] <PDF-file> [<xml-file>]
   -annotation                   : create an annotations file xml
   -noLineNumbers                : do not output line numbers added in manuscript-style textual documents
   -readingOrder                 : blocks follow the reading order
+  -structOrder                  : on tagged PDFs, blocks follow the logical order of the document structure tree
   -noText                       : do not extract textual objects (might be useful, but non-valid ALTO)
   -charReadingOrderAttr         : include TYPE attribute to String elements to indicate right-to-left reading order (might be useful, but non-valid ALTO)
   -fullFontName                 : fonts names are not normalized

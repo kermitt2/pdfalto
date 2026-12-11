@@ -51,6 +51,7 @@ _FLAGS = {
     "annotations": "-annotation",
     "no_line_numbers": "-noLineNumbers",
     "reading_order": "-readingOrder",
+    "struct_order": "-structOrder",
     "discard_clipped_text": "-discardClippedText",
     "no_text": "-noText",
     "char_reading_order_attr": "-charReadingOrderAttr",
@@ -192,6 +193,7 @@ def convert(
     no_text: bool = False,
     no_line_numbers: bool = False,
     reading_order: bool = False,
+    struct_order: bool = False,
     discard_clipped_text: bool = False,
     char_reading_order_attr: bool = False,
     full_font_name: bool = False,
@@ -236,6 +238,10 @@ def convert(
         no_line_numbers: drop line numbers added in manuscript-style documents
             (``-noLineNumbers``).
         reading_order: order blocks by reading order (``-readingOrder``).
+        struct_order: on tagged PDFs, order the blocks of each page by the
+            document structure tree, the producer's logical reading order
+            (``-structOrder``). Pages with less than half of their text tagged,
+            and untagged PDFs, keep the content stream order.
         discard_clipped_text: drop characters whose glyph lies entirely outside
             the current clip path (``-discardClippedText``). Figures embedded as
             Form XObjects often carry the clipped text of the page they were
