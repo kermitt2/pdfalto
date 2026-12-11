@@ -1153,8 +1153,10 @@ public:
 
     /**
      * -structOrder: reorder the page's blocks by the position of their marked content in
-     * the document structure tree (tagged PDFs). Untagged blocks keep their slot, and the
-     * page is left in content stream order when too little of its text is tagged.
+     * the document structure tree (tagged PDFs). Blocks under a Note element (directly or
+     * through the RoleMap) come after the page's other tagged blocks. Untagged blocks keep
+     * their slot, and the page is left in content stream order when too little of its text
+     * is tagged.
      */
     void orderBlocksByStructure();
 

@@ -7739,22 +7739,56 @@ namespace {
 // Structure trees can be large, cyclic or truncated; both limits are far above what
 // well-formed documents use.
 const int kStructMaxDepth = 256;
+const int kRoleMapMaxChain = 16;
+
+// Ranks of content under a Note element start here, after any rank of the rest of the
+// tree: the notes of a page are ordered after its other tagged blocks, among themselves in
+// tree order. Word (Footnote -> Note in the RoleMap) and Antenna House place a footnote's
+// Note right after, or inside, the paragraph that cites it, which in tree order would move
+// the footnote into the body text.
+const int kNoteRankBase = 1 << 30;
 
 struct StructRankWalker {
     std::unordered_map<long long, int> *ranks;
     std::unordered_set<int> visited;   // object numbers of indirect elements already walked
+    Object *roleMap = NULL;            // the StructTreeRoot's /RoleMap, if it is a dict
     int next = 0;
 
     static long long key(int pageObjNum, int mcid) {
         return ((long long) pageObjNum << 32) | (unsigned int) mcid;
     }
 
-    void addMCID(int pageObjNum, int mcid) {
+    void addMCID(int pageObjNum, int mcid, bool inNote) {
         if (pageObjNum < 0 || mcid < 0)
             return;
         // first occurrence wins: an MCID listed twice keeps its earliest position
-        ranks->emplace(key(pageObjNum, mcid), next);
+        ranks->emplace(key(pageObjNum, mcid), inNote ? kNoteRankBase + next : next);
         next++;
+    }
+
+    // Whether a structure element is a note: its /S, followed through the RoleMap, is the
+    // standard type Note (or FENote, PDF 2.0).
+    bool isNote(Object *dict) {
+        Object s;
+        if (!dict->dictLookup("S", &s)->isName()) {
+            s.free();
+            return false;
+        }
+        std::string role = s.getName();
+        s.free();
+        for (int i = 0; i < kRoleMapMaxChain && roleMap != NULL; i++) {
+            Object mapped;
+            if (!roleMap->dictLookup(role.c_str(), &mapped)->isName()) {
+                mapped.free();
+                break;
+            }
+            std::string mappedRole = mapped.getName();
+            mapped.free();
+            if (mappedRole == role)
+                break;
+            role = mappedRole;
+        }
+        return role == "Note" || role == "FENote";
     }
 
     // The /Pg entry of a dict as a page object number, or the inherited one.
@@ -7770,34 +7804,34 @@ struct StructRankWalker {
     // A /K entry or /K array element: kidNF is the unresolved value (to read an integer
     // MCID or the object number of an indirect element), kid the resolved one. Objects
     // are resolved through their container (arrayGet / dictLookup), which carries the xref.
-    void walkKid(Object *kidNF, Object *kid, int pageObjNum, int depth) {
+    void walkKid(Object *kidNF, Object *kid, int pageObjNum, int depth, bool inNote) {
         if (depth > kStructMaxDepth)
             return;
         if (kidNF->isInt()) {
-            addMCID(pageObjNum, kidNF->getInt());
+            addMCID(pageObjNum, kidNF->getInt(), inNote);
             return;
         }
         if (kidNF->isRef() && !visited.insert(kidNF->getRefNum()).second)
             return;
         if (kid->isArray()) {
-            walkArray(kid, pageObjNum, depth + 1);
+            walkArray(kid, pageObjNum, depth + 1, inNote);
         } else if (kid->isDict()) {
-            walkDict(kid, pageObjNum, depth + 1);
+            walkDict(kid, pageObjNum, depth + 1, inNote);
         }
     }
 
-    void walkArray(Object *arr, int pageObjNum, int depth) {
+    void walkArray(Object *arr, int pageObjNum, int depth, bool inNote) {
         for (int i = 0; i < arr->arrayGetLength(); i++) {
             Object elemNF, elem;
             arr->arrayGetNF(i, &elemNF);
             arr->arrayGet(i, &elem);
-            walkKid(&elemNF, &elem, pageObjNum, depth);
+            walkKid(&elemNF, &elem, pageObjNum, depth, inNote);
             elem.free();
             elemNF.free();
         }
     }
 
-    void walkDict(Object *dict, int pageObjNum, int depth) {
+    void walkDict(Object *dict, int pageObjNum, int depth, bool inNote) {
         Object type;
         dict->dictLookup("Type", &type);
         if (type.isName("OBJR")) {
@@ -7807,7 +7841,7 @@ struct StructRankWalker {
             Object stm, mcid;
             if (!dict->dictLookupNF("Stm", &stm)->isRef()
                     && dict->dictLookup("MCID", &mcid)->isInt()) {
-                addMCID(pageOf(dict, pageObjNum), mcid.getInt());
+                addMCID(pageOf(dict, pageObjNum), mcid.getInt(), inNote);
             }
             stm.free();
             mcid.free();
@@ -7816,7 +7850,7 @@ struct StructRankWalker {
             Object kNF, k;
             if (!dict->dictLookupNF("K", &kNF)->isNull()) {
                 dict->dictLookup("K", &k);
-                walkKid(&kNF, &k, pageOf(dict, pageObjNum), depth);
+                walkKid(&kNF, &k, pageOf(dict, pageObjNum), depth, inNote || isNote(dict));
                 k.free();
             }
             kNF.free();
@@ -7837,7 +7871,11 @@ void TextPage::buildStructRanks() {
         return;
     StructRankWalker walker;
     walker.ranks = &structRanks;
-    walker.walkDict(root, -1, 0);
+    Object roleMap;
+    if (root->dictLookup("RoleMap", &roleMap)->isDict())
+        walker.roleMap = &roleMap;
+    walker.walkDict(root, -1, 0, false);
+    roleMap.free();
 }
 
 void TextPage::orderBlocksByStructure() {

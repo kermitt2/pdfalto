@@ -49,6 +49,28 @@ def _tagged_pdf() -> bytes:
     ])
 
 
+def _footnote_pdf() -> bytes:
+    """A page drawn in reading order: a paragraph, then its footnote at the foot of the page.
+    As Word does, the footnote is a custom /Footnote element (RoleMap Footnote -> Note) nested
+    inside the citing paragraph, between the paragraph's first and second part."""
+    content = (
+        b"/P <</MCID 0>> BDC BT /F1 12 Tf 72 700 Td (Body text with a callout) Tj ET EMC\n"
+        b"/P <</MCID 1>> BDC BT /F1 12 Tf 72 500 Td (Body text after the callout) Tj ET EMC\n"
+        b"/Footnote <</MCID 2>> BDC BT /F1 8 Tf 72 80 Td (The footnote text) Tj ET EMC\n"
+    )
+    return _pdf([
+        b"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R /MarkInfo << /Marked true >> >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R /StructParents 0 >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"endstream",
+        b"<< /Type /StructTreeRoot /K [7 0 R] /RoleMap << /Footnote /Note >> >>",
+        b"<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K [0 8 0 R 1] >>",
+        b"<< /Type /StructElem /S /Footnote /P 7 0 R /Pg 3 0 R /K 2 >>",
+    ])
+
+
 def _blocks(xml_path) -> list[str]:
     root = ET.parse(xml_path).getroot()
     return [
@@ -77,3 +99,15 @@ def test_struct_order_leaves_untagged_pdf_alone(sample_pdf, tmp_path):
     plain = pdfalto.convert(sample_pdf, tmp_path / "plain.xml")
     ordered = pdfalto.convert(sample_pdf, tmp_path / "ordered.xml", struct_order=True)
     assert _blocks(ordered.alto) == _blocks(plain.alto)
+
+
+def test_struct_order_puts_notes_after_the_body(tmp_path):
+    pdf = tmp_path / "footnote.pdf"
+    pdf.write_bytes(_footnote_pdf())
+    result = pdfalto.convert(pdf, tmp_path / "out.xml", struct_order=True)
+    # tree order would put the footnote between the two parts of the paragraph
+    assert _blocks(result.alto) == [
+        "Body text with a callout",
+        "Body text after the callout",
+        "The footnote text",
+    ]
