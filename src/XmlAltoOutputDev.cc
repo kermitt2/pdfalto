@@ -7180,7 +7180,7 @@ void TextPage::dump(GBool noLineNumbers, GBool fullFontName, const vector<bool> 
 //            xmlNewProp(node, (const xmlChar *) ATTR_INLINE, (const xmlChar *) sTRUE);
 //        }
 
-        if (parameters->getDisplayImage()) {
+        if (parameters->getDisplayBitmapImage()) {
             xmlNewProp(node, (const xmlChar *) ATTR_HREF,
                    (const xmlChar *) listeImages[i]->getHrefImage()->getCString());
         }
@@ -10907,7 +10907,7 @@ void XmlAltoOutputDev::drawImage(GfxState *state, Object *ref, Stream *str,
                 imageIndex += 1;
                 // Save this in the references
                 //			text->drawImage(state, ref, str, width, height, colorMap, maskColors,inlineImg, dumpJPEG, imageIndex);
-                ext = text->drawImageOrMask(state, ref, str, width, height, colorMap, maskColors, parameters->getDisplayImage(), false,
+                ext = text->drawImageOrMask(state, ref, str, width, height, colorMap, maskColors, parameters->getDisplayBitmapImage(), false,
                                             imageIndex); // not a mask
                 lPictureReferences->append(new PictureReference(reference, flip, imageIndex, ext));
             }
@@ -10985,7 +10985,7 @@ void XmlAltoOutputDev::drawImageMask(GfxState *state, Object *ref, Stream *str,
             if (height > 8 && width > 8 && imageIndex < parameters->getFilesCountLimit()) {
                 imageIndex += 1;
                 // Save this in the references
-                ext = text->drawImageOrMask(state, ref, str, width, height, NULL, NULL, parameters->getDisplayImage(), true,
+                ext = text->drawImageOrMask(state, ref, str, width, height, NULL, NULL, parameters->getDisplayBitmapImage(), true,
                                             imageIndex); // mask
 //                ext= text->drawImageMask(state, ref, str, width, height, invert, inlineImg,
 //                                         dumpJPEG, imageIndex);
