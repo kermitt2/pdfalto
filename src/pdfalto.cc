@@ -60,6 +60,7 @@ static GBool skipGraphs = gFalse;
 static GBool vectorCoordsOnly = gFalse;
 static int vectorPathLimit = 0;
 static GBool vectorBoxes = gFalse;
+static GBool noBitmapImage = gFalse;
 static GBool outline = gFalse;
 static GBool cutPages = gFalse;
 //static GBool blocks = gFalse;
@@ -95,6 +96,8 @@ static ArgDesc argDesc[] = {
                 "only extract image coordinates, do not dump image files"},
         {"-skipGraphs",    argFlag,   &skipGraphs,      0,
                 "skip all graphics processing (bitmap and vectorial)"},
+        {"-noBitmapImage", argFlag,   &noBitmapImage,   0,
+                "do not dump bitmap image files, but still dump vector graphics (.svg); bitmap coordinates stay in the ALTO"},
         {"-vectorCoordsOnly", argFlag, &vectorCoordsOnly, 0,
                 "for vector graphics, dump only each path's bounding-box rectangle instead of full curve geometry (smaller .svg, same coordinates)"},
         {"-vectorLimit",   argInt,    &vectorPathLimit, 0,
@@ -313,6 +316,11 @@ int main(int argc, char *argv[]) {
 
     if (!skipGraphs) {
         parameters->setSkipGraphs(gFalse);
+    }
+
+    parameters->setNoBitmapImage(noBitmapImage);
+    if (noBitmapImage) {
+        cmd->append("-noBitmapImage ");
     }
 
     if (vectorCoordsOnly) {
