@@ -119,6 +119,19 @@ endif ()
 
 MESSAGE("Final os/arch: " ${OSSUFFIX}/${ARCHSUFFIX})
 
+# Coordinates come from expressions such as GfxState::transform's
+# ctm[0] * x + ctm[2] * y + ctm[4]. Clang (Apple's included) and GCC may contract
+# them into fused multiply-adds, which skip an intermediate rounding, on targets
+# that have FMA (arm64, or x86-64 with -march allowing it). The ALTO
+# coordinates then differ in the last digits from an x86-64 build. Keep every
+# multiply and add separately rounded so all platforms write the same ALTO.
+if (CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -ffp-contract=off")
+endif ()
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ffp-contract=off")
+endif ()
+
 set(XML_LIBRARY ${LIBXML_SUBDIR}/${OSSUFFIX}/${ARCHSUFFIX}/libxml2.a)
 set(PNG_LIBRARY ${PNG_SUBDIR}/${OSSUFFIX}/${ARCHSUFFIX}/libpng.a)
 set(ZLIB_LIBRARY ${ZLIB_SUBDIR}/${OSSUFFIX}/${ARCHSUFFIX}/libz.a)
