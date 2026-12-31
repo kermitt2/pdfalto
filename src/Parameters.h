@@ -47,6 +47,13 @@ public:
 	 * @return <code>true</code> if the noImage option is not selected, <code>false</code> otherwise
 	 */
 	GBool getDisplayImage() {return displayImage;};
+
+	/** Return a boolean which informs if the bitmap image files are written.
+	 * Vector graphics (.svg) follow getDisplayImage() alone; -noBitmapImage
+	 * turns off the bitmap files only, their coordinates stay in the ALTO.
+	 * @return <code>true</code> if image files are written and the noBitmapImage option is not selected
+	 */
+	GBool getDisplayBitmapImage() {return displayImage && !noBitmapImage;};
 	
 	/** Return a boolean which inform if the bookmark is displayed
 	 * @return <code>true</code> if the outline option is selected, <code>false</code> otherwise
@@ -204,12 +211,17 @@ public:
 	/** Modify the boolean informing if one bounding box per vector group is emitted in the ALTO */
 	void setVectorBoxes(GBool vectorBoxesAttr);
 
+	/** Modify the boolean informing if the bitmap image files are skipped (vector .svg files are still written) */
+	void setNoBitmapImage(GBool noBitmapImageAttr);
+
 	void saveToXML(const char *fileName,int firstPage,int lastPage);
 	
 private:
 
 	/** The value of the noImage option */
 	GBool displayImage;
+	/** The value of the noBitmapImage option */
+	GBool noBitmapImage;
 	/** The value of the noText option */
 	GBool displayText;
 	/** The value of the blocks option */

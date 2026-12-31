@@ -16,6 +16,7 @@ Parameters::Parameters() {
   vectorPathLimit = 0;
   vectorBoxes = gFalse;
   discardClippedText = gFalse;
+  noBitmapImage = gFalse;
 }
 
 Parameters::~Parameters() {}
@@ -29,6 +30,12 @@ void Parameters::setFilesCountLimit(int count) {
 void Parameters::setDisplayImage(GBool image) {
   lockGlobalParams;
   displayImage = image;
+  unlockGlobalParams;
+}
+
+void Parameters::setNoBitmapImage(GBool noBitmapImageAttr) {
+  lockGlobalParams;
+  noBitmapImage = noBitmapImageAttr;
   unlockGlobalParams;
 }
 

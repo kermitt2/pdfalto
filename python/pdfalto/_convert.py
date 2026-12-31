@@ -45,6 +45,7 @@ _FLAGS = {
     "verbose": "-verbose",
     "only_graphics_coordinates": "-onlyGraphsCoord",
     "skip_graphics": "-skipGraphs",
+    "no_bitmap_image": "-noBitmapImage",
     "vector_coordinates_only": "-vectorCoordsOnly",
     "vector_boxes": "-vectorBoxes",
     "outline": "-outline",
@@ -181,6 +182,7 @@ def convert(
     # graphics
     only_graphics_coordinates: bool = False,
     skip_graphics: bool = False,
+    no_bitmap_image: bool = False,
     vector_coordinates_only: bool = False,
     vector_limit: Optional[int] = None,
     vector_boxes: bool = False,
@@ -220,6 +222,9 @@ def convert(
             not write the image files (``-onlyGraphsCoord``).
         skip_graphics: skip bitmap and vector graphics entirely
             (``-skipGraphs``).
+        no_bitmap_image: write the vector graphics (``.svg``) but not the
+            bitmap image files, whose coordinates stay in the ALTO
+            (``-noBitmapImage``).
         vector_coordinates_only: for vector graphics, emit each path's bounding
             box instead of its full geometry (``-vectorCoordsOnly``).
         vector_limit: cap on vector paths emitted per page, 0 for no cap
