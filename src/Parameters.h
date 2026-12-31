@@ -74,6 +74,13 @@ public:
 	 */
 	GBool getReadingOrder() {return readingOrder;}
 
+	/** Return whether, on tagged PDFs, the blocks of a page are ordered by the position of their
+	 *  marked content in the document structure tree (logical order) rather than by content stream order.
+	 *  Pages without enough tagged text keep the content stream order.
+	 * @return <code>true</code> if the structOrder option is selected
+	 */
+	GBool getStructOrder() {return structOrder;}
+
 	/** Return whether characters whose glyph box lies entirely outside the current clip
 	 *  path are discarded (text hidden inside clipped Form XObjects, e.g. manuscript text
 	 *  carried along by embedded figure PDFs).
@@ -167,6 +174,9 @@ public:
 	 */	
 	void setReadingOrder(GBool readingOrders);
 
+	/** Set whether blocks follow the structure tree order of tagged PDFs (see getStructOrder) */
+	void setStructOrder(GBool structOrderA);
+
 	/** Set whether fully clipped characters are discarded (see getDiscardClippedText) */
 	void setDiscardClippedText(GBool discardClippedTextA);
 
@@ -224,6 +234,8 @@ private:
 	//GBool imageInline;
 	/** PL: The value of the readingOrder option */
 	GBool readingOrder;
+	/** The value of the structOrder option */
+	GBool structOrder;
 
 	/** The value of the discardClippedText option */
 	GBool discardClippedText;
