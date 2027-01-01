@@ -89,7 +89,7 @@ jobs:
       # The Linux jobs build inside a manylinux container, so their runner
       # needs a usable Docker.
       - name: Build and test wheel
-        uses: pypa/cibuildwheel@v4.3.5
+        uses: pypa/cibuildwheel@v4.4.0
 
       - name: Upload wheel
         uses: actions/upload-artifact@v7
